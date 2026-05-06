@@ -136,7 +136,7 @@ class _SummaryCards extends StatelessWidget {
       {'label': 'Resolved', 'value': provider.resolvedIncidents, 'color': AppTheme.low, 'icon': Icons.check_circle_rounded},
     ];
     return SizedBox(
-      height: 90,
+      height: 105,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: cards.length,

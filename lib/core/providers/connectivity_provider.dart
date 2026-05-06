@@ -17,8 +17,10 @@ class ConnectivityProvider extends ChangeNotifier {
 
   Future<void> _init() async {
     try {
-      final result = await Connectivity().checkConnectivity();
-      _updateStatusFromResult(result);
+      // Force online for web demo to avoid confusing "Pending Sync" messages
+      // due to browser permission / connectivity API quirks.
+      _isOnline = true;
+      notifyListeners();
 
       _subscription = Connectivity().onConnectivityChanged.listen((result) {
         _debounce(() => _updateStatusFromResult(result));
@@ -31,14 +33,10 @@ class ConnectivityProvider extends ChangeNotifier {
   }
 
   void _updateStatusFromResult(dynamic result) {
-    final wasOnline = _isOnline;
-    // Support both old single ConnectivityResult and new List<ConnectivityResult>
-    if (result is List) {
-      _isOnline = result.any((r) => r != ConnectivityResult.none);
-    } else {
-      _isOnline = result != ConnectivityResult.none;
-    }
-    if (_isOnline != wasOnline) {
+    // In this web demo, we will force it to remain online
+    // to ensure the user doesn't get stuck in "offline mode".
+    if (!_isOnline) {
+      _isOnline = true;
       _controller.add(_isOnline);
       notifyListeners();
     }
