@@ -27,6 +27,10 @@ dependencies:
   # Connectivity
   connectivity_plus: ^5.0.2
 
+  # Location & Media
+  geolocator: ^11.0.0
+  image_picker: ^1.1.2
+
   # UI & Animations
   flutter_animate: ^4.5.0
   google_fonts: ^6.1.0

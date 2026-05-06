@@ -3,11 +3,16 @@ import 'package:hive/hive.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/incident_model.dart';
+import '../services/notification_service.dart';
 import 'connectivity_provider.dart';
 
 class IncidentProvider extends ChangeNotifier {
   final ConnectivityProvider connectivityProvider;
   List<Incident> _incidents = [];
+
+  // Pagination
+  static const int _pageSize = 10;
+  int _displayCount = _pageSize;
 
   IncidentProvider({required this.connectivityProvider}) {
     connectivityProvider.connectionStream.listen((isOnline) {
@@ -18,6 +23,19 @@ class IncidentProvider extends ChangeNotifier {
   }
 
   List<Incident> get incidents => List.unmodifiable(_incidents);
+
+  // Pagination getters
+  bool get hasMore => getSortedIncidents().length > _displayCount;
+  int get displayCount => _displayCount;
+
+  void loadMore() {
+    _displayCount += _pageSize;
+    notifyListeners();
+  }
+
+  void resetPagination() {
+    _displayCount = _pageSize;
+  }
 
   // Dashboard Getters
   int get totalIncidents => _incidents.length;
@@ -108,9 +126,16 @@ class IncidentProvider extends ChangeNotifier {
         reportedAt: incident.reportedAt,
         assignedResponder: incident.assignedResponder,
         isSynced: isOnline,
+        imageBase64: incident.imageBase64,
       );
       await box.put(saved.id, saved);
       _incidents.add(saved);
+
+      // Trigger in-app notification for high-priority incidents
+      if (saved.priority == 'Critical' || saved.priority == 'High') {
+        NotificationService.instance.showAlert(saved);
+      }
+
       notifyListeners();
     } catch (e) {
       debugPrint('Add incident error: $e');

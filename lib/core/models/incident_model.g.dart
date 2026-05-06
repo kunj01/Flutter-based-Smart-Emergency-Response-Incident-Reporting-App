@@ -27,13 +27,14 @@ class IncidentAdapter extends TypeAdapter<Incident> {
       reportedAt: fields[7] as DateTime,
       assignedResponder: fields[8] as String?,
       isSynced: fields[9] as bool,
+      imageBase64: fields[10] as String?,
     );
   }
 
   @override
   void write(BinaryWriter writer, Incident obj) {
     writer
-      ..writeByte(10)
+      ..writeByte(11)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -53,7 +54,9 @@ class IncidentAdapter extends TypeAdapter<Incident> {
       ..writeByte(8)
       ..write(obj.assignedResponder)
       ..writeByte(9)
-      ..write(obj.isSynced);
+      ..write(obj.isSynced)
+      ..writeByte(10)
+      ..write(obj.imageBase64);
   }
 
   @override

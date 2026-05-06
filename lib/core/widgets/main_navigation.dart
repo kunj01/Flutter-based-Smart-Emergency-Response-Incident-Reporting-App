@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:provider/provider.dart';
 
 import '../theme/app_theme.dart';
+import '../providers/auth_provider.dart';
 import '../../features/incident/screens/incident_list_screen.dart';
 import '../../features/incident/screens/report_incident_screen.dart';
 import '../../features/admin/screens/admin_dashboard_screen.dart';
@@ -36,10 +38,133 @@ class _MainNavigationState extends State<MainNavigation> {
     setState(() => _currentIndex = index);
   }
 
+  void _showLogoutDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text('Sign Out',
+            style: AppTheme.titleStyle.copyWith(fontSize: 17)),
+        content: Text(
+          'Are you sure you want to sign out?',
+          style: AppTheme.subtitleStyle,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text('Cancel',
+                style: AppTheme.bodyStyle
+                    .copyWith(color: AppTheme.textSecondary)),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              context.read<AuthProvider>().logout();
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.critical,
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            ),
+            child: const Text('Sign Out'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
+    final user = auth.currentUser;
+
     return Scaffold(
       backgroundColor: AppTheme.background,
+      appBar: AppBar(
+        backgroundColor: AppTheme.surface,
+        automaticallyImplyLeading: false,
+        titleSpacing: 16,
+        title: Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [AppTheme.primaryAccent, Color(0xFF6366F1)],
+                ),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Icon(Icons.shield_rounded,
+                  color: Colors.white, size: 18),
+            ),
+            const SizedBox(width: 10),
+            Text('RespondX',
+                style: AppTheme.titleStyle.copyWith(fontSize: 16)),
+          ],
+        ),
+        actions: [
+          if (user != null)
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Row(
+                children: [
+                  // Role badge
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: auth.isAdmin
+                          ? AppTheme.critical.withOpacity(0.15)
+                          : AppTheme.primaryAccent.withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: auth.isAdmin
+                            ? AppTheme.critical.withOpacity(0.5)
+                            : AppTheme.primaryAccent.withOpacity(0.5),
+                      ),
+                    ),
+                    child: Text(
+                      auth.isAdmin ? '🛡️ Admin' : '👤 User',
+                      style: AppTheme.captionStyle.copyWith(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: auth.isAdmin
+                            ? AppTheme.critical
+                            : AppTheme.primaryAccent,
+                      ),
+                    ),
+                  ),
+                  // Avatar + logout
+                  GestureDetector(
+                    onTap: () => _showLogoutDialog(context),
+                    child: Padding(
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: 10),
+                      child: Tooltip(
+                        message: 'Sign out (${user.name})',
+                        child: CircleAvatar(
+                          radius: 16,
+                          backgroundColor:
+                              AppTheme.primaryAccent.withOpacity(0.2),
+                          child: Text(
+                            user.initials,
+                            style: AppTheme.captionStyle.copyWith(
+                              color: AppTheme.primaryAccent,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
       body: AnimatedSwitcher(
         duration: const Duration(milliseconds: 250),
         transitionBuilder: (child, animation) {
@@ -148,7 +273,9 @@ class _BottomNav extends StatelessWidget {
                         duration: const Duration(milliseconds: 200),
                         style: AppTheme.captionStyle.copyWith(
                           color: isReport
-                              ? (isSelected ? Colors.white : AppTheme.critical)
+                              ? (isSelected
+                                  ? Colors.white
+                                  : AppTheme.critical)
                               : (isSelected
                                   ? AppTheme.primaryAccent
                                   : AppTheme.textSecondary),

@@ -34,6 +34,9 @@ class Incident extends HiveObject {
   @HiveField(9)
   bool isSynced;
 
+  @HiveField(10)
+  String? imageBase64;
+
   Incident({
     required this.id,
     required this.title,
@@ -45,6 +48,7 @@ class Incident extends HiveObject {
     required this.reportedAt,
     this.assignedResponder,
     this.isSynced = false,
+    this.imageBase64,
   });
 
   Incident copyWith({
@@ -58,7 +62,9 @@ class Incident extends HiveObject {
     DateTime? reportedAt,
     String? assignedResponder,
     bool? isSynced,
+    String? imageBase64,
     bool clearResponder = false,
+    bool clearImage = false,
   }) {
     return Incident(
       id: id ?? this.id,
@@ -72,6 +78,7 @@ class Incident extends HiveObject {
       assignedResponder:
           clearResponder ? null : (assignedResponder ?? this.assignedResponder),
       isSynced: isSynced ?? this.isSynced,
+      imageBase64: clearImage ? null : (imageBase64 ?? this.imageBase64),
     );
   }
 }

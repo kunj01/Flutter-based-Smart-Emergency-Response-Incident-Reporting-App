@@ -17,23 +17,23 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/models/incident_model.dart';
+import 'core/providers/auth_provider.dart';
 import 'core/providers/incident_provider.dart';
 import 'core/providers/connectivity_provider.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/main_navigation.dart';
+import 'core/widgets/notification_overlay.dart';
+import 'features/auth/screens/login_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize Hive for web (hive_flutter handles web storage automatically)
   await Hive.initFlutter();
 
-  // Register Hive adapters
   if (!Hive.isAdapterRegistered(0)) {
     Hive.registerAdapter(IncidentAdapter());
   }
 
-  // Open Hive boxes
   await Hive.openBox<Incident>('incidents');
 
   runApp(const EmergencyApp());
@@ -46,6 +46,7 @@ class EmergencyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
+        ChangeNotifierProvider(create: (_) => AuthProvider()),
         ChangeNotifierProvider(create: (_) => ConnectivityProvider()),
         ChangeNotifierProxyProvider<ConnectivityProvider, IncidentProvider>(
           create: (context) => IncidentProvider(
@@ -59,9 +60,21 @@ class EmergencyApp extends StatelessWidget {
         title: 'Emergency & Incident Reporting',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.darkTheme,
-        home: const AppRoot(),
+        home: const _AuthGate(),
       ),
     );
+  }
+}
+
+/// Routes to LoginScreen or AppRoot based on auth state.
+class _AuthGate extends StatelessWidget {
+  const _AuthGate();
+
+  @override
+  Widget build(BuildContext context) {
+    final isLoggedIn = context.watch<AuthProvider>().isLoggedIn;
+    if (!isLoggedIn) return const LoginScreen();
+    return const AppRoot();
   }
 }
 
@@ -121,7 +134,8 @@ class _AppRootState extends State<AppRoot> {
                   ),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Icon(Icons.shield_rounded, color: Colors.white, size: 40),
+                child: const Icon(Icons.shield_rounded,
+                    color: Colors.white, size: 40),
               ),
               const SizedBox(height: 24),
               Text(
@@ -136,13 +150,14 @@ class _AppRootState extends State<AppRoot> {
       );
     }
 
-    // Wrap in a Center + ConstrainedBox to simulate a 430px mobile screen
     return Scaffold(
       backgroundColor: const Color(0xFF050810),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 430),
-          child: const MainNavigation(),
+          child: const NotificationOverlay(
+            child: MainNavigation(),
+          ),
         ),
       ),
     );

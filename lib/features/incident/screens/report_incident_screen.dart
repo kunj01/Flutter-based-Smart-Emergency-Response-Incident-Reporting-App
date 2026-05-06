@@ -1,5 +1,8 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/models/incident_model.dart';
@@ -24,20 +27,14 @@ class _ReportIncidentScreenState extends State<ReportIncidentScreen> {
   String _selectedPriority = '';
   bool _isSubmitting = false;
   bool _validationFailed = false;
+  bool _fetchingLocation = false;
+  String? _imageBase64;
 
   final List<Map<String, dynamic>> _categories = [
     {'name': 'Medical', 'emoji': '🏥', 'icon': Icons.local_hospital_rounded},
-    {
-      'name': 'Fire',
-      'emoji': '🔥',
-      'icon': Icons.local_fire_department_rounded
-    },
+    {'name': 'Fire', 'emoji': '🔥', 'icon': Icons.local_fire_department_rounded},
     {'name': 'Security', 'emoji': '🔒', 'icon': Icons.security_rounded},
-    {
-      'name': 'Natural Disaster',
-      'emoji': '🌪',
-      'icon': Icons.cyclone_rounded
-    },
+    {'name': 'Natural Disaster', 'emoji': '🌪', 'icon': Icons.cyclone_rounded},
     {'name': 'Other', 'emoji': '⚠️', 'icon': Icons.warning_amber_rounded},
   ];
 
@@ -46,25 +43,25 @@ class _ReportIncidentScreenState extends State<ReportIncidentScreen> {
       'name': 'Low',
       'color': AppTheme.low,
       'icon': Icons.arrow_downward_rounded,
-      'description': 'Minor issue'
+      'description': 'Minor issue',
     },
     {
       'name': 'Medium',
       'color': AppTheme.medium,
       'icon': Icons.remove_rounded,
-      'description': 'Moderate concern'
+      'description': 'Moderate concern',
     },
     {
       'name': 'High',
       'color': AppTheme.high,
       'icon': Icons.priority_high_rounded,
-      'description': 'Urgent attention'
+      'description': 'Urgent attention',
     },
     {
       'name': 'Critical',
       'color': AppTheme.critical,
       'icon': Icons.local_fire_department_rounded,
-      'description': 'Immediate response'
+      'description': 'Immediate response',
     },
   ];
 
@@ -75,6 +72,65 @@ class _ReportIncidentScreenState extends State<ReportIncidentScreen> {
     _locationController.dispose();
     super.dispose();
   }
+
+  // ── GPS ──────────────────────────────────────────────────────────────────
+
+  Future<void> _getLocation() async {
+    setState(() => _fetchingLocation = true);
+    try {
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.deniedForever ||
+          permission == LocationPermission.denied) {
+        if (mounted) {
+          _showSnack('Location permission denied. Enter location manually.',
+              AppTheme.medium);
+        }
+        return;
+      }
+      final pos = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.medium,
+      );
+      if (mounted) {
+        _locationController.text =
+            'Lat: ${pos.latitude.toStringAsFixed(5)}, '
+            'Lng: ${pos.longitude.toStringAsFixed(5)}';
+      }
+    } catch (e) {
+      if (mounted) {
+        _showSnack('Could not get location: $e', AppTheme.critical);
+      }
+    } finally {
+      if (mounted) setState(() => _fetchingLocation = false);
+    }
+  }
+
+  // ── Image Picker ─────────────────────────────────────────────────────────
+
+  Future<void> _pickImage() async {
+    try {
+      final picker = ImagePicker();
+      final file = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1024,
+        maxHeight: 1024,
+        imageQuality: 75,
+      );
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      if (mounted) {
+        setState(() => _imageBase64 = base64Encode(bytes));
+      }
+    } catch (e) {
+      if (mounted) _showSnack('Could not pick image: $e', AppTheme.critical);
+    }
+  }
+
+  void _removeImage() => setState(() => _imageBase64 = null);
+
+  // ── Submit ───────────────────────────────────────────────────────────────
 
   Future<void> _submit() async {
     final isValid = _formKey.currentState!.validate() &&
@@ -87,18 +143,8 @@ class _ReportIncidentScreenState extends State<ReportIncidentScreen> {
         if (mounted) setState(() => _validationFailed = false);
       });
       if (_selectedCategory.isEmpty || _selectedPriority.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Please select a category and priority level',
-              style: AppTheme.bodyStyle.copyWith(color: Colors.white),
-            ),
-            backgroundColor: AppTheme.critical,
-            behavior: SnackBarBehavior.floating,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-        );
+        _showSnack('Please select a category and priority level',
+            AppTheme.critical);
       }
       return;
     }
@@ -119,6 +165,7 @@ class _ReportIncidentScreenState extends State<ReportIncidentScreen> {
         location: _locationController.text.trim(),
         reportedAt: DateTime.now(),
         isSynced: false,
+        imageBase64: _imageBase64,
       );
 
       await provider.addIncident(incident);
@@ -126,16 +173,23 @@ class _ReportIncidentScreenState extends State<ReportIncidentScreen> {
       if (!mounted) return;
       setState(() => _isSubmitting = false);
       _showSuccessSheet(incident);
+      _resetForm();
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSubmitting = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error: $e'),
-          backgroundColor: AppTheme.critical,
-        ),
-      );
+      _showSnack('Error: $e', AppTheme.critical);
     }
+  }
+
+  void _resetForm() {
+    _titleController.clear();
+    _descriptionController.clear();
+    _locationController.clear();
+    setState(() {
+      _selectedCategory = '';
+      _selectedPriority = '';
+      _imageBase64 = null;
+    });
   }
 
   void _showSuccessSheet(Incident incident) {
@@ -147,29 +201,22 @@ class _ReportIncidentScreenState extends State<ReportIncidentScreen> {
     );
   }
 
-  void _fillSimulatedLocation() {
-    _locationController.text = 'Campus Block-A, Gate 3 (Simulated)';
+  void _showSnack(String msg, Color color) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(msg,
+          style: AppTheme.bodyStyle.copyWith(color: Colors.white)),
+      backgroundColor: color,
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    ));
   }
+
+  // ── Build ────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
-        backgroundColor: AppTheme.surface,
-        title: Text('Report Incident', style: AppTheme.titleStyle),
-        leading: const SizedBox.shrink(),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: Icon(
-              Icons.emergency_rounded,
-              color: AppTheme.critical,
-              size: 22,
-            ),
-          ),
-        ],
-      ),
       body: Form(
         key: _formKey,
         child: _validationFailed
@@ -185,7 +232,6 @@ class _ReportIncidentScreenState extends State<ReportIncidentScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // Section: Incident Details
         _SectionHeader(title: 'Incident Details', index: 0),
         const SizedBox(height: 12),
         _buildTextField(
@@ -195,7 +241,8 @@ class _ReportIncidentScreenState extends State<ReportIncidentScreen> {
           icon: Icons.title_rounded,
           validator: (val) {
             if (val == null || val.trim().isEmpty) return 'Title is required';
-            if (val.trim().length < 3) return 'Title must be at least 3 characters';
+            if (val.trim().length < 3)
+              return 'Title must be at least 3 characters';
             return null;
           },
           animationIndex: 1,
@@ -218,12 +265,9 @@ class _ReportIncidentScreenState extends State<ReportIncidentScreen> {
         ),
 
         const SizedBox(height: 24),
-
-        // Section: Classification
         _SectionHeader(title: 'Classification', index: 1),
         const SizedBox(height: 12),
 
-        // Category chips
         Text('Category', style: AppTheme.labelStyle)
             .animate(delay: 200.ms)
             .fadeIn(duration: 300.ms),
@@ -231,7 +275,6 @@ class _ReportIncidentScreenState extends State<ReportIncidentScreen> {
         _buildCategorySelector(),
         const SizedBox(height: 16),
 
-        // Priority selector
         Text('Priority Level', style: AppTheme.labelStyle)
             .animate(delay: 250.ms)
             .fadeIn(duration: 300.ms),
@@ -239,8 +282,6 @@ class _ReportIncidentScreenState extends State<ReportIncidentScreen> {
         _buildPrioritySelector(),
 
         const SizedBox(height: 24),
-
-        // Section: Location
         _SectionHeader(title: 'Location', index: 2),
         const SizedBox(height: 12),
         _buildTextField(
@@ -249,28 +290,21 @@ class _ReportIncidentScreenState extends State<ReportIncidentScreen> {
           hint: 'e.g. Building A, Room 203',
           icon: Icons.location_on_rounded,
           validator: (val) {
-            if (val == null || val.trim().isEmpty) return 'Location is required';
+            if (val == null || val.trim().isEmpty)
+              return 'Location is required';
             return null;
           },
           animationIndex: 5,
         ),
         const SizedBox(height: 8),
-        TextButton.icon(
-          onPressed: _fillSimulatedLocation,
-          icon: const Icon(Icons.gps_fixed_rounded, size: 16),
-          label: const Text('Use Simulated GPS'),
-          style: TextButton.styleFrom(
-            foregroundColor: AppTheme.primaryAccent,
-            textStyle: AppTheme.captionStyle.copyWith(
-              color: AppTheme.primaryAccent,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ).animate(delay: 300.ms).fadeIn(duration: 300.ms),
+        _buildLocationButton(),
+
+        const SizedBox(height: 24),
+        _SectionHeader(title: 'Attachment', index: 3),
+        const SizedBox(height: 12),
+        _buildImageSection(),
 
         const SizedBox(height: 32),
-
-        // Submit Button
         _buildSubmitButton(),
         const SizedBox(height: 32),
       ],
@@ -296,9 +330,111 @@ class _ReportIncidentScreenState extends State<ReportIncidentScreen> {
         hintText: hint,
         prefixIcon: Icon(icon, color: AppTheme.textSecondary, size: 18),
       ),
-    ).animate(delay: Duration(milliseconds: 100 + animationIndex * 50))
+    )
+        .animate(
+            delay: Duration(milliseconds: 100 + animationIndex * 50))
         .fadeIn(duration: 300.ms)
         .slideY(begin: 0.1, duration: 300.ms);
+  }
+
+  Widget _buildLocationButton() {
+    return Row(
+      children: [
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: _fetchingLocation ? null : _getLocation,
+            icon: _fetchingLocation
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, color: AppTheme.primaryAccent),
+                  )
+                : const Icon(Icons.gps_fixed_rounded, size: 16),
+            label: Text(
+              _fetchingLocation ? 'Getting location...' : 'Use My GPS Location',
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppTheme.primaryAccent,
+              side: BorderSide(
+                  color: AppTheme.primaryAccent.withOpacity(0.5)),
+              textStyle: AppTheme.captionStyle.copyWith(
+                color: AppTheme.primaryAccent,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+      ],
+    ).animate(delay: 300.ms).fadeIn(duration: 300.ms);
+  }
+
+  Widget _buildImageSection() {
+    if (_imageBase64 != null) {
+      // Preview
+      return Container(
+        height: 160,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+              color: AppTheme.primaryAccent.withOpacity(0.4)),
+        ),
+        child: Stack(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(11),
+              child: Image.memory(
+                base64Decode(_imageBase64!),
+                width: double.infinity,
+                height: 160,
+                fit: BoxFit.cover,
+              ),
+            ),
+            Positioned(
+              top: 8,
+              right: 8,
+              child: GestureDetector(
+                onTap: _removeImage,
+                child: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withOpacity(0.6),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.close_rounded,
+                      color: Colors.white, size: 16),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ).animate().fadeIn(duration: 300.ms).scaleXY(begin: 0.95);
+    }
+
+    return GestureDetector(
+      onTap: _pickImage,
+      child: Container(
+        height: 100,
+        decoration: BoxDecoration(
+          color: AppTheme.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: Colors.white.withOpacity(0.12),
+            style: BorderStyle.solid,
+          ),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.add_photo_alternate_rounded,
+                color: AppTheme.textSecondary, size: 32),
+            const SizedBox(height: 8),
+            Text('Tap to attach a photo (optional)',
+                style: AppTheme.captionStyle),
+          ],
+        ),
+      ),
+    ).animate(delay: 350.ms).fadeIn(duration: 300.ms);
   }
 
   Widget _buildCategorySelector() {
@@ -313,16 +449,14 @@ class _ReportIncidentScreenState extends State<ReportIncidentScreen> {
           final isSelected = _selectedCategory == cat['name'];
 
           return GestureDetector(
-            onTap: () {
-              setState(() => _selectedCategory = cat['name']);
-            },
+            onTap: () => setState(() => _selectedCategory = cat['name']),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
-                color: isSelected
-                    ? AppTheme.primaryAccent
-                    : AppTheme.surface,
+                color:
+                    isSelected ? AppTheme.primaryAccent : AppTheme.surface,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
                   color: isSelected
@@ -333,14 +467,18 @@ class _ReportIncidentScreenState extends State<ReportIncidentScreen> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(cat['emoji'], style: const TextStyle(fontSize: 14)),
+                  Text(cat['emoji'],
+                      style: const TextStyle(fontSize: 14)),
                   const SizedBox(width: 6),
                   Text(
                     cat['name'],
                     style: AppTheme.captionStyle.copyWith(
-                      color: isSelected ? Colors.white : AppTheme.textSecondary,
-                      fontWeight:
-                          isSelected ? FontWeight.w600 : FontWeight.w400,
+                      color: isSelected
+                          ? Colors.white
+                          : AppTheme.textSecondary,
+                      fontWeight: isSelected
+                          ? FontWeight.w600
+                          : FontWeight.w400,
                     ),
                   ),
                 ],
@@ -374,14 +512,19 @@ class _ReportIncidentScreenState extends State<ReportIncidentScreen> {
         final color = prio['color'] as Color;
 
         return GestureDetector(
-          onTap: () => setState(() => _selectedPriority = prio['name']),
+          onTap: () =>
+              setState(() => _selectedPriority = prio['name']),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             decoration: BoxDecoration(
-              color: isSelected ? color.withOpacity(0.15) : AppTheme.surface,
+              color: isSelected
+                  ? color.withOpacity(0.15)
+                  : AppTheme.surface,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
-                color: isSelected ? color : Colors.white.withOpacity(0.1),
+                color: isSelected
+                    ? color
+                    : Colors.white.withOpacity(0.1),
                 width: isSelected ? 1.5 : 1,
               ),
               boxShadow: isSelected
@@ -405,7 +548,8 @@ class _ReportIncidentScreenState extends State<ReportIncidentScreen> {
                       color: color.withOpacity(0.2),
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Icon(prio['icon'], color: color, size: 15),
+                    child:
+                        Icon(prio['icon'], color: color, size: 15),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -416,12 +560,15 @@ class _ReportIncidentScreenState extends State<ReportIncidentScreen> {
                         Text(
                           prio['name'],
                           style: AppTheme.labelStyle.copyWith(
-                            color: isSelected ? color : AppTheme.textPrimary,
+                            color: isSelected
+                                ? color
+                                : AppTheme.textPrimary,
                           ),
                         ),
                         Text(
                           prio['description'],
-                          style: AppTheme.captionStyle.copyWith(fontSize: 10),
+                          style: AppTheme.captionStyle
+                              .copyWith(fontSize: 10),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ],
@@ -431,7 +578,9 @@ class _ReportIncidentScreenState extends State<ReportIncidentScreen> {
               ),
             ),
           ),
-        ).animate(delay: Duration(milliseconds: 200 + index * 40))
+        )
+            .animate(
+                delay: Duration(milliseconds: 200 + index * 40))
             .fadeIn(duration: 300.ms)
             .scaleXY(begin: 0.95, duration: 250.ms);
       },
@@ -494,10 +643,11 @@ class _ReportIncidentScreenState extends State<ReportIncidentScreen> {
   }
 }
 
+// ── Shared sub-widgets ──────────────────────────────────────────────────────
+
 class _SectionHeader extends StatelessWidget {
   final String title;
   final int index;
-
   const _SectionHeader({required this.title, required this.index});
 
   @override
@@ -513,7 +663,8 @@ class _SectionHeader extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        Text(title, style: AppTheme.titleStyle.copyWith(fontSize: 15)),
+        Text(title,
+            style: AppTheme.titleStyle.copyWith(fontSize: 15)),
       ],
     )
         .animate(delay: Duration(milliseconds: index * 80))
@@ -524,7 +675,6 @@ class _SectionHeader extends StatelessWidget {
 
 class _SuccessBottomSheet extends StatelessWidget {
   final Incident incident;
-
   const _SuccessBottomSheet({required this.incident});
 
   @override
@@ -547,7 +697,6 @@ class _SuccessBottomSheet extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 24),
-          // Animated checkmark
           Container(
             width: 72,
             height: 72,
@@ -556,27 +705,30 @@ class _SuccessBottomSheet extends StatelessWidget {
               shape: BoxShape.circle,
               border: Border.all(color: AppTheme.low, width: 2),
             ),
-            child: const Icon(
-              Icons.check_rounded,
-              color: AppTheme.low,
-              size: 36,
-            ),
+            child: const Icon(Icons.check_rounded,
+                color: AppTheme.low, size: 36),
           )
               .animate()
-              .scaleXY(begin: 0, end: 1, duration: 400.ms, curve: Curves.elasticOut)
+              .scaleXY(
+                  begin: 0,
+                  end: 1,
+                  duration: 400.ms,
+                  curve: Curves.elasticOut)
               .fadeIn(duration: 300.ms),
           const SizedBox(height: 16),
-          Text(
-            'Report Submitted!',
-            style: AppTheme.titleStyle.copyWith(fontSize: 20),
-          ).animate(delay: 200.ms).fadeIn(duration: 300.ms),
+          Text('Report Submitted!',
+                  style: AppTheme.titleStyle.copyWith(fontSize: 20))
+              .animate(delay: 200.ms)
+              .fadeIn(duration: 300.ms),
           const SizedBox(height: 8),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: BoxDecoration(
               color: AppTheme.primaryAccent.withOpacity(0.1),
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppTheme.primaryAccent.withOpacity(0.3)),
+              border: Border.all(
+                  color: AppTheme.primaryAccent.withOpacity(0.3)),
             ),
             child: Text(
               incident.id,
@@ -601,14 +753,17 @@ class _SuccessBottomSheet extends StatelessWidget {
                   onPressed: () => Navigator.of(context).pop(),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppTheme.textPrimary,
-                    side: BorderSide(color: Colors.white.withOpacity(0.2)),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    side: BorderSide(
+                        color: Colors.white.withOpacity(0.2)),
+                    padding:
+                        const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10)),
                   ),
                   child: Text(
                     'Report Another',
-                    style: AppTheme.bodyStyle.copyWith(fontWeight: FontWeight.w600),
+                    style: AppTheme.bodyStyle
+                        .copyWith(fontWeight: FontWeight.w600),
                   ),
                 ),
               ),
@@ -617,15 +772,15 @@ class _SuccessBottomSheet extends StatelessWidget {
                 child: ElevatedButton(
                   onPressed: () {
                     Navigator.of(context).pop();
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => IncidentDetailsScreen(incident: incident),
-                      ),
-                    );
+                    Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) =>
+                          IncidentDetailsScreen(incident: incident),
+                    ));
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.primaryAccent,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    padding:
+                        const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10)),
                   ),
