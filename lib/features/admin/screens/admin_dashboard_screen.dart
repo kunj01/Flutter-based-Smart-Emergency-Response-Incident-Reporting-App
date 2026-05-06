@@ -2,54 +2,102 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/models/incident_model.dart';
+import '../../../core/providers/auth_provider.dart';
 import '../../../core/providers/incident_provider.dart';
 import '../../../core/theme/app_theme.dart';
 
-class AdminDashboardScreen extends StatefulWidget {
+class AdminDashboardScreen extends StatelessWidget {
   const AdminDashboardScreen({super.key});
-  @override
-  State<AdminDashboardScreen> createState() => _AdminDashboardScreenState();
-}
 
-class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
-  bool _isAdmin = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadAdmin();
-  }
-
-  Future<void> _loadAdmin() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (mounted) setState(() => _isAdmin = prefs.getBool('is_admin') ?? false);
-  }
-
-  Future<void> _toggleAdmin(bool v) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('is_admin', v);
-    if (mounted) setState(() => _isAdmin = v);
+  Future<void> _clearResolved(
+      BuildContext context, IncidentProvider provider) async {
+    final resolved = provider.incidents
+        .where((i) => i.status == 'Resolved')
+        .toList();
+    if (resolved.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('No resolved incidents to clear.',
+            style: AppTheme.bodyStyle.copyWith(color: Colors.white)),
+        backgroundColor: AppTheme.medium,
+        behavior: SnackBarBehavior.floating,
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ));
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.surface,
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text('Clear Resolved',
+            style: AppTheme.titleStyle.copyWith(fontSize: 17)),
+        content: Text(
+          'Delete all ${resolved.length} resolved incident(s)? This cannot be undone.',
+          style: AppTheme.subtitleStyle,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text('Cancel',
+                style: AppTheme.bodyStyle
+                    .copyWith(color: AppTheme.textSecondary)),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.critical,
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 20, vertical: 10),
+            ),
+            child: const Text('Clear All'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      for (final inc in resolved) {
+        await provider.deleteIncident(inc.id);
+      }
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('${resolved.length} resolved incidents cleared.',
+              style: AppTheme.bodyStyle.copyWith(color: Colors.white)),
+          backgroundColor: AppTheme.low,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10)),
+        ));
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final isAdmin = context.watch<AuthProvider>().isAdmin;
     return Scaffold(
       backgroundColor: AppTheme.background,
       appBar: AppBar(
         backgroundColor: AppTheme.surface,
         title: Row(children: [
-          const Icon(Icons.admin_panel_settings_rounded, color: AppTheme.primaryAccent, size: 20),
+          const Icon(Icons.admin_panel_settings_rounded,
+              color: AppTheme.primaryAccent, size: 20),
           const SizedBox(width: 8),
           Text('Admin Dashboard', style: AppTheme.titleStyle),
         ]),
         actions: [
-          Row(children: [
-            Text('Admin', style: AppTheme.captionStyle),
-            Switch(value: _isAdmin, onChanged: _toggleAdmin, activeColor: AppTheme.primaryAccent),
-          ]),
+          if (isAdmin)
+            Consumer<IncidentProvider>(
+              builder: (context, provider, _) => IconButton(
+                icon: const Icon(Icons.playlist_remove_rounded,
+                    color: AppTheme.medium),
+                tooltip: 'Clear All Resolved',
+                onPressed: () => _clearResolved(context, provider),
+              ),
+            ),
         ],
       ),
       body: Consumer<IncidentProvider>(
@@ -63,9 +111,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               const SizedBox(height: 20),
               _CategoryBars(provider: provider),
               const SizedBox(height: 20),
-              _CriticalSection(provider: provider, isAdmin: _isAdmin),
+              _CriticalSection(provider: provider, isAdmin: isAdmin),
               const SizedBox(height: 20),
-              _AllIncidentsTable(provider: provider, isAdmin: _isAdmin),
+              _AllIncidentsTable(provider: provider, isAdmin: isAdmin),
               const SizedBox(height: 40),
             ],
           );

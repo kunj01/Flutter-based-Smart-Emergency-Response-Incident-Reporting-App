@@ -5,7 +5,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 class ConnectivityProvider extends ChangeNotifier {
   bool _isOnline = true;
   Timer? _debounceTimer;
-  StreamSubscription<List<ConnectivityResult>>? _subscription;
+  StreamSubscription? _subscription;
   final _controller = StreamController<bool>.broadcast();
 
   bool get isOnline => _isOnline;
@@ -17,26 +17,27 @@ class ConnectivityProvider extends ChangeNotifier {
 
   Future<void> _init() async {
     try {
-      final results = await Connectivity().checkConnectivity();
-      _updateStatus(results);
+      final result = await Connectivity().checkConnectivity();
+      _updateStatusFromResult(result);
 
-      _subscription = Connectivity()
-          .onConnectivityChanged
-          .listen((List<ConnectivityResult> results) {
-        _debounce(() => _updateStatus(results));
+      _subscription = Connectivity().onConnectivityChanged.listen((result) {
+        _debounce(() => _updateStatusFromResult(result));
       });
     } catch (e) {
       debugPrint('Connectivity init error: $e');
-      _isOnline = true; // Assume online on web if error
+      _isOnline = true;
       notifyListeners();
     }
   }
 
-  void _updateStatus(List<ConnectivityResult> results) {
+  void _updateStatusFromResult(dynamic result) {
     final wasOnline = _isOnline;
-    _isOnline = results.any(
-      (r) => r != ConnectivityResult.none,
-    );
+    // Support both old single ConnectivityResult and new List<ConnectivityResult>
+    if (result is List) {
+      _isOnline = result.any((r) => r != ConnectivityResult.none);
+    } else {
+      _isOnline = result != ConnectivityResult.none;
+    }
     if (_isOnline != wasOnline) {
       _controller.add(_isOnline);
       notifyListeners();

@@ -1,10 +1,11 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/models/incident_model.dart';
+import '../../../core/providers/auth_provider.dart';
 import '../../../core/providers/incident_provider.dart';
 import '../../../core/theme/app_theme.dart';
 
@@ -32,18 +33,6 @@ class _IncidentDetailsScreenState extends State<IncidentDetailsScreen> {
     _selectedStatus = _incident.status;
     _selectedPriority = _incident.priority;
     _responderController.text = _incident.assignedResponder ?? '';
-    _loadAdminStatus();
-  }
-
-  Future<void> _loadAdminStatus() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      if (mounted) {
-        setState(() => _isAdmin = prefs.getBool('is_admin') ?? false);
-      }
-    } catch (e) {
-      debugPrint('Admin status error: $e');
-    }
   }
 
   @override
@@ -100,6 +89,7 @@ class _IncidentDetailsScreenState extends State<IncidentDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     final priorityColor = AppTheme.priorityColor(_incident.priority);
+    _isAdmin = context.watch<AuthProvider>().isAdmin;
 
     return Scaffold(
       backgroundColor: AppTheme.background,
@@ -115,6 +105,10 @@ class _IncidentDetailsScreenState extends State<IncidentDetailsScreen> {
                   _buildInfoCards(),
                   const SizedBox(height: 16),
                   _buildDescriptionCard(),
+                  if (_incident.imageBase64 != null) ...[
+                    const SizedBox(height: 16),
+                    _buildImageCard(),
+                  ],
                   const SizedBox(height: 16),
                   _buildTimeline(),
                   const SizedBox(height: 16),
@@ -122,6 +116,8 @@ class _IncidentDetailsScreenState extends State<IncidentDetailsScreen> {
                   if (_isAdmin) ...[
                     const SizedBox(height: 20),
                     _buildAdminSection(),
+                    const SizedBox(height: 16),
+                    _buildDeleteButton(context),
                   ],
                   const SizedBox(height: 40),
                 ],
@@ -582,3 +578,106 @@ class _IncidentDetailsScreenState extends State<IncidentDetailsScreen> {
     );
   }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+
+extension _DetailsExtensions on _IncidentDetailsScreenState {
+  Widget _buildImageCard() {
+    final bytes = base64Decode(_incident.imageBase64!);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Attached Photo',
+            style: AppTheme.labelStyle.copyWith(fontSize: 13)),
+        const SizedBox(height: 10),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Image.memory(
+            bytes,
+            width: double.infinity,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => Container(
+              height: 80,
+              color: AppTheme.surface,
+              child: Center(
+                child: Text('Image unavailable',
+                    style: AppTheme.captionStyle),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ).animate(delay: 230.ms).fadeIn(duration: 300.ms);
+  }
+
+  Widget _buildDeleteButton(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton.icon(
+        icon: const Icon(Icons.delete_forever_rounded,
+            color: AppTheme.critical, size: 18),
+        label: Text(
+          'Delete Incident',
+          style: AppTheme.bodyStyle.copyWith(
+            color: AppTheme.critical,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        onPressed: () => _confirmAndDelete(context),
+        style: OutlinedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          side: BorderSide(color: AppTheme.critical.withOpacity(0.6)),
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12)),
+        ),
+      ),
+    ).animate(delay: 400.ms).fadeIn(duration: 300.ms);
+  }
+
+  Future<void> _confirmAndDelete(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text('Delete Incident',
+            style: AppTheme.titleStyle
+                .copyWith(fontSize: 17, color: AppTheme.critical)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('This action cannot be undone.',
+                style: AppTheme.subtitleStyle),
+            const SizedBox(height: 8),
+            Text(_incident.title,
+                style:
+                    AppTheme.bodyStyle.copyWith(fontWeight: FontWeight.w700)),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text('Cancel',
+                style: AppTheme.bodyStyle
+                    .copyWith(color: AppTheme.textSecondary)),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.critical,
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && context.mounted) {
+      await context.read<IncidentProvider>().deleteIncident(_incident.id);
+      if (context.mounted) Navigator.of(context).pop();
+    }
+  }
+}
+

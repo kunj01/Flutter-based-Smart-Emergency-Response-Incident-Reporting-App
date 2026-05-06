@@ -241,8 +241,6 @@ class _ReportIncidentScreenState extends State<ReportIncidentScreen> {
           icon: Icons.title_rounded,
           validator: (val) {
             if (val == null || val.trim().isEmpty) return 'Title is required';
-            if (val.trim().length < 3)
-              return 'Title must be at least 3 characters';
             return null;
           },
           animationIndex: 1,
@@ -257,8 +255,6 @@ class _ReportIncidentScreenState extends State<ReportIncidentScreen> {
           validator: (val) {
             if (val == null || val.trim().isEmpty)
               return 'Description is required';
-            if (val.trim().length < 10)
-              return 'Description must be at least 10 characters';
             return null;
           },
           animationIndex: 2,

@@ -140,7 +140,7 @@ class IncidentCard extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 10),
-                      // Time + Status
+                      // Time + Status + image badge
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -158,6 +158,33 @@ class IncidentCard extends StatelessWidget {
                                   fontSize: 11,
                                 ),
                               ),
+                              if (incident.imageBase64 != null) ...[
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 5, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.primaryAccent
+                                        .withOpacity(0.12),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.photo_camera_rounded,
+                                          size: 10,
+                                          color: AppTheme.primaryAccent),
+                                      const SizedBox(width: 3),
+                                      Text('Photo',
+                                          style: AppTheme.captionStyle
+                                              .copyWith(
+                                                  fontSize: 9,
+                                                  color:
+                                                      AppTheme.primaryAccent)),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                           _StatusChip(status: incident.status),

@@ -12,6 +12,52 @@ import '../widgets/incident_card.dart';
 class IncidentListScreen extends StatelessWidget {
   const IncidentListScreen({super.key});
 
+  Future<void> _confirmDelete(
+      BuildContext context, IncidentProvider provider, Incident incident) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.surface,
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text('Delete Incident',
+            style: AppTheme.titleStyle.copyWith(fontSize: 17)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Are you sure you want to delete:',
+                style: AppTheme.subtitleStyle),
+            const SizedBox(height: 8),
+            Text(incident.title,
+                style: AppTheme.bodyStyle
+                    .copyWith(fontWeight: FontWeight.w700)),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text('Cancel',
+                style: AppTheme.bodyStyle
+                    .copyWith(color: AppTheme.textSecondary)),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.critical,
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await provider.deleteIncident(incident.id);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -23,19 +69,57 @@ class IncidentListScreen extends StatelessWidget {
           Expanded(
             child: Consumer<IncidentProvider>(
               builder: (context, provider, _) {
-                final incidents = provider.getSortedIncidents();
+                final allSorted = provider.getSortedIncidents();
+                final displayCount = provider.displayCount;
+                final displayed = allSorted.take(displayCount).toList();
 
-                if (incidents.isEmpty) {
-                  return _EmptyState();
-                }
+                if (allSorted.isEmpty) return _EmptyState();
 
                 return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-                  itemCount: incidents.length,
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  itemCount: displayed.length + (provider.hasMore ? 1 : 0),
                   itemBuilder: (context, index) {
-                    return IncidentCard(
-                      incident: incidents[index],
-                      animationIndex: index,
+                    if (index == displayed.length) {
+                      // Load More button
+                      return _LoadMoreButton(
+                        onTap: () => provider.loadMore(),
+                      );
+                    }
+                    final incident = displayed[index];
+                    return Dismissible(
+                      key: ValueKey(incident.id),
+                      direction: DismissDirection.endToStart,
+                      confirmDismiss: (_) async {
+                        await _confirmDelete(context, provider, incident);
+                        return false; // We handle deletion ourselves
+                      },
+                      background: Container(
+                        alignment: Alignment.centerRight,
+                        padding: const EdgeInsets.only(right: 20),
+                        margin: const EdgeInsets.only(bottom: 10),
+                        decoration: BoxDecoration(
+                          color: AppTheme.critical.withOpacity(0.15),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                              color: AppTheme.critical.withOpacity(0.4)),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(Icons.delete_outline_rounded,
+                                color: AppTheme.critical, size: 26),
+                            const SizedBox(height: 4),
+                            Text('Delete',
+                                style: AppTheme.captionStyle.copyWith(
+                                    color: AppTheme.critical,
+                                    fontWeight: FontWeight.w700)),
+                          ],
+                        ),
+                      ),
+                      child: IncidentCard(
+                        incident: incident,
+                        animationIndex: index,
+                      ),
                     );
                   },
                 );
@@ -48,19 +132,55 @@ class IncidentListScreen extends StatelessWidget {
   }
 }
 
+class _LoadMoreButton extends StatelessWidget {
+  final VoidCallback onTap;
+  const _LoadMoreButton({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          height: 46,
+          decoration: BoxDecoration(
+            color: AppTheme.surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+                color: AppTheme.primaryAccent.withOpacity(0.4)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.expand_more_rounded,
+                  color: AppTheme.primaryAccent, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                'Load More',
+                style: AppTheme.bodyStyle.copyWith(
+                  color: AppTheme.primaryAccent,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ).animate().fadeIn(duration: 300.ms),
+    );
+  }
+}
+
 class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 56, 16, 16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            AppTheme.surface,
-            AppTheme.background,
-          ],
+          colors: [AppTheme.surface, AppTheme.background],
         ),
       ),
       child: Column(
@@ -74,13 +194,14 @@ class _Header extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Emergency &\nIncident Reporting',
+                      'Incident Feed',
                       style: AppTheme.headingStyle.copyWith(fontSize: 22),
                     ).animate().fadeIn(duration: 500.ms).slideX(begin: -0.1),
                     const SizedBox(height: 4),
                     Text(
                       'Stay alert. Report fast.',
-                      style: AppTheme.subtitleStyle.copyWith(fontSize: 13),
+                      style:
+                          AppTheme.subtitleStyle.copyWith(fontSize: 13),
                     ).animate(delay: 100.ms).fadeIn(duration: 400.ms),
                   ],
                 ),
@@ -91,7 +212,8 @@ class _Header extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: AppTheme.surface,
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.white.withOpacity(0.1)),
+                    border: Border.all(
+                        color: Colors.white.withOpacity(0.1)),
                   ),
                   child: Icon(
                     connectivity.isOnline
@@ -156,7 +278,8 @@ class _StatCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding:
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
           color: color.withOpacity(0.1),
           borderRadius: BorderRadius.circular(10),
@@ -171,15 +294,12 @@ class _StatCard extends StatelessWidget {
               children: [
                 Text(
                   '$value',
-                  style: AppTheme.titleStyle.copyWith(
-                    fontSize: 18,
-                    color: color,
-                  ),
+                  style: AppTheme.titleStyle
+                      .copyWith(fontSize: 18, color: color),
                 ),
-                Text(
-                  label,
-                  style: AppTheme.captionStyle.copyWith(fontSize: 10),
-                ),
+                Text(label,
+                    style:
+                        AppTheme.captionStyle.copyWith(fontSize: 10)),
               ],
             ),
           ],
@@ -202,26 +322,23 @@ class _EmptyState extends StatelessWidget {
             decoration: BoxDecoration(
               color: AppTheme.surface,
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white.withOpacity(0.08)),
+              border:
+                  Border.all(color: Colors.white.withOpacity(0.08)),
             ),
-            child: const Icon(
-              Icons.shield_rounded,
-              color: AppTheme.textSecondary,
-              size: 40,
-            ),
+            child: const Icon(Icons.shield_rounded,
+                color: AppTheme.textSecondary, size: 40),
           )
               .animate(onPlay: (c) => c.repeat(reverse: true))
               .scaleXY(begin: 1, end: 1.05, duration: 1500.ms),
           const SizedBox(height: 20),
           Text(
             'No incidents reported yet',
-            style: AppTheme.titleStyle.copyWith(color: AppTheme.textSecondary),
+            style: AppTheme.titleStyle
+                .copyWith(color: AppTheme.textSecondary),
           ),
           const SizedBox(height: 8),
-          Text(
-            'Tap + to report an emergency',
-            style: AppTheme.subtitleStyle,
-          ),
+          Text('Tap Report to submit an emergency',
+              style: AppTheme.subtitleStyle),
         ],
       ).animate().fadeIn(duration: 500.ms),
     );
